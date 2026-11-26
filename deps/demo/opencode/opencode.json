@@ -1,0 +1,49 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "basis": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "BASIS (STACKIT AI Model Serving)",
+      "options": {
+        "baseURL": "https://llm.188.34.126.106.nip.io/v1",
+        "apiKey": "{env:BASIS_API_KEY}"
+      },
+      "models": {
+        "qwen3-vl-235b": {
+          "name": "Qwen3-VL 235B (STACKIT via BASIS)",
+          "tool_call": true,
+          "attachment": true,
+          "limit": { "context": 128000, "output": 16384 }
+        },
+        "gpt-oss-120b": {
+          "name": "gpt-oss 120B (STACKIT via BASIS)",
+          "tool_call": true,
+          "reasoning": true,
+          "limit": { "context": 128000, "output": 16384 }
+        },
+        "qwen3.8-27b": {
+          "name": "Qwen3.8 27B (STACKIT via BASIS)",
+          "tool_call": true,
+          "limit": { "context": 128000, "output": 16384 }
+        },
+        "gpt-oss-20b": {
+          "name": "gpt-oss 20B (STACKIT via BASIS)",
+          "tool_call": true,
+          "limit": { "context": 128000, "output": 8192 }
+        }
+      }
+    }
+  },
+  "model": "basis/qwen3-vl-235b",
+  "small_model": "basis/gpt-oss-20b",
+  "mcp": {
+    "basis-kb": {
+      "type": "remote",
+      "url": "http://localhost:8765/mcp",
+      "headers": { "Authorization": "Bearer {env:BASIS_MCP_KEY}" },
+      "enabled": true
+    }
+  },
+  "share": "disabled",
+  "autoupdate": false
+}

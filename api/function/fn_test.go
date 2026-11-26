@@ -28,7 +28,8 @@ func TestRunFunction(t *testing.T) {
 		rsp := runFunction(t, &fnv1.RunFunctionRequest{Observed: &fnv1.State{Composite: &fnv1.Resource{Resource: xr}}})
 		sel := rsp.GetRequirements().GetResources()
 		if sel["project"].GetMatchName() != "payments" || sel["extensions"].GetMatchName() != "postgres-extensions" ||
-			len(sel) != 2 {
+			sel[requiredControlPlaneLocations].GetMatchLabels().GetLabels()["platform.cndev.nl/control-plane"] != "true" ||
+			len(sel) != 3 {
 			t.Errorf("requirements %v", sel)
 		}
 	})

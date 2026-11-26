@@ -57,6 +57,25 @@ again.
 
 `add-location.sh` runs the same checks when it registers a location.
 
+## The control plane as a location
+
+For a demo or a small install, one cluster can be both the control plane and the only location:
+
+```sh
+CONTROL_PLANE=true api/install/add-location.sh si-ske-demo ~/.kube/config
+```
+
+This labels the Location `platform.cndev.nl/control-plane=true`. A project's namespace then
+exists once, in the one cluster. The compositions still write everything for that location through
+provider-kubernetes Objects. Where an Object would manage an object the control plane already has (the
+project's namespace and Prometheus, a gateway's or MCP server's keys, a Secret copied from the
+control plane), it only observes it. The project's Prometheus on the control plane scrapes the
+workloads itself and labels their series `location` and `site`, as a location's Prometheus would.
+Dashboards and alerts work unchanged.
+
+The control plane then runs workloads, so give it the nodes they need. Install the location's
+operators there too: CloudNativePG, the Valkey operator, Envoy Gateway and Agent Router.
+
 ## Remove a location
 
 Removing a location is refused while a Project uses it. Removing it deletes the Location and its

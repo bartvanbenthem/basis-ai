@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/crossplane/function-sdk-go/errors"
 	"github.com/crossplane/function-sdk-go/logging"
@@ -271,6 +272,13 @@ func compose(req *fnv1.RunFunctionRequest, rsp *fnv1.RunFunctionResponse, oxr *r
 	// Ask for the requirements every time: Crossplane calls the function
 	// again with them once they're resolved.
 	requirements := &fnv1.Requirements{Resources: map[string]*fnv1.ResourceSelector{}}
+	if oxr.Resource.GroupVersionKind() != locationGVK {
+		if reqs == nil {
+			reqs = map[string]requirement{}
+		}
+		reqs[requiredControlPlaneLocations] = requirement{apiVersion: "platform.cndev.nl/v1alpha1", kind: "Location",
+			labels: map[string]string{project.ControlPlaneLabel: "true"}}
+	}
 	for key, r := range reqs {
 		sel := &fnv1.ResourceSelector{ApiVersion: r.apiVersion, Kind: r.kind,
 			Match: &fnv1.ResourceSelector_MatchName{MatchName: r.name}}
@@ -305,6 +313,7 @@ func compose(req *fnv1.RunFunctionRequest, rsp *fnv1.RunFunctionResponse, oxr *r
 		response.Fatal(rsp, err)
 		return
 	}
+	shareControlPlane(out.resources, controlPlaneLocations(required), oxr.Resource.GetNamespace())
 
 	desired, err := request.GetDesiredComposedResources(req)
 	if err != nil {
@@ -359,6 +368,108 @@ func compose(req *fnv1.RunFunctionRequest, rsp *fnv1.RunFunctionResponse, oxr *r
 		cond = response.ConditionTrue(rsp, out.conditionType, out.condition.reason)
 	}
 	cond.WithMessage(out.condition.message).TargetComposite()
+}
+
+// requiredControlPlaneLocations is the requirement every composition but the
+// Location's asks for: the Locations that are the control plane itself.
+const requiredControlPlaneLocations = "basis-control-plane-locations"
+
+func controlPlaneLocations(required map[string][]map[string]any) map[string]bool {
+	out := map[string]bool{}
+	for _, l := range required[requiredControlPlaneLocations] {
+		if md, ok := l["metadata"].(map[string]any); ok {
+			if name, _ := md["name"].(string); name != "" {
+				out[name] = true
+			}
+		}
+	}
+	return out
+}
+
+// shareControlPlane makes a composition work when a location is the control
+// plane itself (a single-cluster install, Location labelled
+// platform.cndev.nl/control-plane=true). There, a provider-kubernetes Object
+// for that location would manage the same object as the composition does
+// directly (the Project's namespace and Prometheus, a gateway's keys), or
+// copy a Secret onto itself (the credentials and keys copied from the control
+// plane). Those Objects become observe-only: the object is the control
+// plane's, and the Object still reports it for the readiness the compositions
+// read from it.
+func shareControlPlane(resources map[string]composedResource, cpLocations map[string]bool, xrNamespace string) {
+	if len(cpLocations) == 0 {
+		return
+	}
+	id := func(m map[string]any, defaultNS string) string {
+		md, _ := m["metadata"].(map[string]any)
+		ns, _ := md["namespace"].(string)
+		if ns == "" {
+			ns = defaultNS
+		}
+		apiVersion, _ := m["apiVersion"].(string)
+		kind, _ := m["kind"].(string)
+		name, _ := md["name"].(string)
+		return strings.Join([]string{apiVersion, kind, ns, name}, "/")
+	}
+	asMap := func(v any) map[string]any {
+		var m map[string]any
+		if convert(v, &m) != nil {
+			return nil
+		}
+		return m
+	}
+	isObject := func(m map[string]any) bool {
+		apiVersion, _ := m["apiVersion"].(string)
+		return m["kind"] == "Object" && strings.HasPrefix(apiVersion, "kubernetes.m.crossplane.io/")
+	}
+
+	direct := map[string]bool{}
+	objects := map[string]map[string]any{}
+	for name, r := range resources {
+		m := asMap(r.object)
+		if m == nil {
+			continue
+		}
+		if isObject(m) {
+			objects[name] = m
+			continue
+		}
+		// Namespaced resources without a namespace land in the XR's; a
+		// cluster-scoped one keeps "" either way, as its Object's manifest does.
+		direct[id(m, xrNamespace)] = true
+	}
+	for name, m := range objects {
+		spec, _ := m["spec"].(map[string]any)
+		ref, _ := spec["providerConfigRef"].(map[string]any)
+		if loc, _ := ref["name"].(string); !cpLocations[loc] {
+			continue
+		}
+		fp, _ := spec["forProvider"].(map[string]any)
+		manifest, _ := fp["manifest"].(map[string]any)
+		if manifest == nil {
+			continue
+		}
+		target := id(manifest, xrNamespace)
+		self := false
+		refs, _ := spec["references"].([]any)
+		for _, r := range refs {
+			pf, _ := r.(map[string]any)["patchesFrom"].(map[string]any)
+			if pf == nil {
+				continue
+			}
+			from := id(map[string]any{"apiVersion": pf["apiVersion"], "kind": pf["kind"],
+				"metadata": map[string]any{"name": pf["name"], "namespace": pf["namespace"]}}, xrNamespace)
+			if from == target {
+				self = true
+			}
+		}
+		if !direct[target] && !self {
+			continue
+		}
+		spec["managementPolicies"] = []any{"Observe"}
+		// Nothing to copy: the source is the object.
+		delete(spec, "references")
+		resources[name] = composedResource{object: m, ready: resources[name].ready}
+	}
 }
 
 // requiredResources returns the resolved requirements as unstructured JSON:

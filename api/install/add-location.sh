@@ -21,6 +21,12 @@
 # the admin/edit/view roles) and the CNPG/monitoring objects: cluster-admin,
 # or an equivalent role.
 #
+# CONTROL_PLANE=true registers the control plane itself as a location (a
+# single-cluster install, e.g. a demo): the Location gets the label
+# platform.cndev.nl/control-plane=true, and what the compositions would
+# create twice in that cluster (directly and through the location) is only
+# observed through the location. See docs/platform/locations.md.
+#
 # Re-running updates the kubeconfig. Remove a location with
 #   kubectl delete location <name>
 #   kubectl -n basis-locations delete secret <name>
@@ -109,6 +115,9 @@ spec:
       name: ${NAME}
       key: kubeconfig
 YAML
+if [[ "${CONTROL_PLANE:-false}" == "true" ]]; then
+  kubectl label "location.platform.cndev.nl/${NAME}" platform.cndev.nl/control-plane=true --overwrite
+fi
 kubectl wait "location.platform.cndev.nl/${NAME}" --for=jsonpath='{.status.connected}'=true --timeout=120s \
   || echo "WARNING: Crossplane hasn't reached ${NAME} yet; see kubectl get location ${NAME} -o wide" >&2
 

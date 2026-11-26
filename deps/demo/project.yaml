@@ -7,6 +7,12 @@ kind: Project
 metadata:
   name: demo
 spec:
-  description: Demo databases
+  description: Demo databases and AI services
   locations:
     protected: si-ske-demo
+  # Its gateways may only use self-hosted and EU models (STACKIT AI Model
+  # Serving, see stackit-ai.yaml), and nothing opens to 0.0.0.0/0.
+  classification: confidential
+  environment: development
+  budget:
+    monthlyTokens: 500000000

@@ -2,6 +2,7 @@ package project
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -97,5 +98,42 @@ func TestLocationsWaitForTheHubNamespace(t *testing.T) {
 	}
 	if out.Condition.Status || out.Status["message"] != "Waiting for namespace, Prometheus, Grafana, the project namespace on the control plane in dc-a" {
 		t.Errorf("message %q", out.Status["message"])
+	}
+}
+
+func TestControlPlaneLocation(t *testing.T) {
+	x := xr(t, "demo", `{"locations":{"protected":"si-ske-demo"}}`, `{}`)
+	loc := Object{"metadata": Object{"name": "si-ske-demo", "labels": Object{ControlPlaneLabel: "true"}}, "spec": Object{}}
+	defaults := Object{"data": Object{"prometheus": Object{"remoteWrite": Object{"hostTemplate": "prometheus-{project}.example.com"}}}}
+	out := Compose(Input{XR: x,
+		Observed: map[string]Object{"namespace": {"apiVersion": "v1", "kind": "Namespace", "status": Object{"phase": "Active"}}},
+		Required: map[string][]Object{"location-si-ske-demo": {loc}, requiredDefaults: {defaults}}})
+
+	prom := out.Composed["prometheus"].Object
+	spec := obj(prom["spec"])
+	if spec["remoteWrite"] != nil || spec["externalLabels"] != nil {
+		t.Errorf("the control plane's Prometheus writes on: %v", spec)
+	}
+	if spec["podMonitorSelector"] == nil || spec["enableRemoteWriteReceiver"] != true {
+		t.Errorf("the control plane's Prometheus doesn't scrape the location's monitors: %v", spec)
+	}
+	classes, _ := spec["scrapeClasses"].([]any)
+	if len(classes) != 1 {
+		t.Fatalf("scrapeClasses %v", spec["scrapeClasses"])
+	}
+	b, _ := json.Marshal(classes[0])
+	for _, want := range []string{`"replacement":"si-ske-demo"`, `"replacement":"protected"`, `"default":true`} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("scrape class %s misses %s", b, want)
+		}
+	}
+
+	// Without the label: the location's Prometheus writes to the control plane's.
+	delete(obj(loc["metadata"]), "labels")
+	out = Compose(Input{XR: x,
+		Observed: map[string]Object{"namespace": {"apiVersion": "v1", "kind": "Namespace", "status": Object{"phase": "Active"}}},
+		Required: map[string][]Object{"location-si-ske-demo": {loc}, requiredDefaults: {defaults}}})
+	if obj(out.Composed["prometheus"].Object["spec"])["scrapeClasses"] != nil {
+		t.Errorf("scrape classes on a control plane without a location in it")
 	}
 }

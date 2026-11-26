@@ -264,6 +264,20 @@ func (s *settings) prometheusSpec(m *member, prom Object, cmEnabled bool, cmName
 			"seccompProfile": Object{"type": "RuntimeDefault"}},
 		"storage": Object{"volumeClaimTemplate": Object{"spec": pvcSpec(prom)}},
 	}
+	if m.local() && s.cpMember != nil {
+		// A location is this cluster: scrape for it, labelling its series
+		// as its own Prometheus would (externalLabels only apply to what is
+		// sent on), and receive the other location's.
+		spec = s.prometheusSpec(s.cpMember, prom, cmEnabled, cmNamespace, cmLabels, cmExclude, omEnabled, omNamespace)
+		delete(spec, "remoteWrite")
+		delete(spec, "externalLabels")
+		spec["scrapeClasses"] = []any{Object{"name": "basis", "default": true, "relabelings": []any{
+			Object{"targetLabel": "location", "replacement": s.cpMember.location, "action": "replace"},
+			Object{"targetLabel": "site", "replacement": s.cpMember.site, "action": "replace"},
+		}}}
+		spec["enableRemoteWriteReceiver"] = true
+		return spec
+	}
 	if m.local() {
 		// The Prometheus in the project's locations writes here.
 		spec["enableRemoteWriteReceiver"] = true

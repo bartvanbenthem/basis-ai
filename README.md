@@ -1,10 +1,6 @@
 # BASIS
 <strong>Build AI Services In Sovereign infrastructure</strong>
 
-<p align="center">
-  <img src="portal/logos/basis-icon.svg" alt="BASIS logo" width="160">
-</p>
-
 BASIS is a Platform as a Service on Kubernetes for the platform side of generative AI services and
 agents, on infrastructure you own. The model can be anyone's (Claude, GPT, Mistral or one you serve
 yourself). The data and its retrieval, the caches, the gateway that holds the provider keys, and the

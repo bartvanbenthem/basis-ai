@@ -108,7 +108,11 @@ type settings struct {
 	remoteWrite   Object
 	rwHost, rwURL string
 	hasRemote     bool
-	gov           governance
+	// The project's location that is the control plane itself, if any
+	// (Location labelled ControlPlaneLabel): its namespace and Prometheus are
+	// the control plane's, which scrapes for it.
+	cpMember *member
+	gov      governance
 }
 
 func newSettings(xr Object, required map[string][]Object) *settings {
@@ -199,6 +203,13 @@ func Requirements(xr Object, required map[string][]Object) map[string]Requiremen
 	return reqs
 }
 
+// ControlPlaneLabel on a Location says that its cluster is the control plane
+// itself (a single-cluster install). What a workload composition would
+// compose there twice, directly and through a provider-kubernetes Object, the
+// Object only observes (function-basis's shareControlPlane); the project's
+// Prometheus on the control plane scrapes for that location.
+const ControlPlaneLabel = "platform.cndev.nl/control-plane"
+
 // member is the control plane ("local") or one of the project's locations.
 type member struct {
 	location, site, prefix string
@@ -247,6 +258,9 @@ func Compose(in Input) *Output {
 	for _, m := range members[1:] {
 		if items := in.Required["location-"+m.location]; len(items) > 0 {
 			registered[m.location] = true
+			if str(dig(items[0], "metadata", "labels", ControlPlaneLabel)) == "true" && s.cpMember == nil {
+				s.cpMember = m
+			}
 			if b, ok := dig(items[0], "spec", "schedulable").(bool); ok && !b {
 				unschedulable = append(unschedulable, m.location)
 			}

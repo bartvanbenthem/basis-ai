@@ -1,0 +1,112 @@
+# The STACKIT AI demo, in the demo Project (project.yaml): OpenCode on a
+# developer's workstation as the agentic harness, BASIS as the platform under
+# it, STACKIT AI Model Serving (EU) for the models.
+#
+#   ModelGateway llm      one OpenAI-compatible endpoint, exposed over HTTPS
+#                         for the workstations, to STACKIT's models; the
+#                         STACKIT token stays in the platform (Secret
+#                         stackit-ai), every developer has a key of their own
+#   GenAIStack dev-assistant
+#                         a RAG database (PostgreSQL + pgvector) and a
+#                         semantic cache (Valkey + valkey-search) on the
+#                         shared gateway llm
+#   MCPServer dev-kb      the stack's database as MCP tools: a knowledge base
+#                         (hybrid search: pgvector + full text) the agent
+#                         searches and fills, and a memory per agent
+#
+# The project is confidential: its gateways may only use self-hosted and EU
+# models (basis-models: STACKIT is "eu"; OpenAI and Anthropic are refused) and
+# nothing opens to 0.0.0.0/0.
+#
+# Before applying, the provider key, from STACKIT's portal (AI Model Serving >
+# tokens):
+#
+#   kubectl -n demo create secret generic stackit-ai --from-literal=apiKey="$STACKIT_AIMODEL_TOKEN"
+#
+# Then: deps/demo/opencode/README.md.
+apiVersion: ai.cndev.nl/v1alpha1
+kind: ModelGateway
+metadata:
+  name: llm
+  namespace: demo
+spec:
+  replicas: 2
+  expose:
+    enabled: true
+    # <the gateway's LoadBalancer IP>.nip.io: no DNS record needed. The IP is
+    # in status.sites[].address once the Service has it.
+    hostname: llm.188.34.126.106.nip.io
+    loadBalancerSourceRanges: [62.45.37.7/32]   # the developers' (office / VPN) addresses
+  clients:
+    - name: opencode           # a developer's workstation
+      owner: developer@example.com
+      tokensPerMinute: 400000
+      monthlyTokens: 200000000
+      expiresAt: "2027-06-30"
+    - name: dev-assistant      # the GenAIStack (and the MCP server's embeddings through it)
+  # No retry.perTryTimeout: an agent's streamed answers take minutes.
+  models:
+    # Chat models with tool calling, what an agent needs
+    - name: qwen3-vl-235b
+      endpoint: https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1
+      upstreamModel: Qwen/Qwen3-VL-235B-A22B-Instruct-FP8
+      apiKeySecretRef: {name: stackit-ai}
+      fallbacks: [gpt-oss-120b]          # both STACKIT, both EU
+    - name: gpt-oss-120b
+      endpoint: https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1
+      upstreamModel: openai/gpt-oss-120b
+      apiKeySecretRef: {name: stackit-ai}
+    - name: qwen3.8-27b
+      endpoint: https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1
+      upstreamModel: Qwen/Qwen3.8-27B
+      apiKeySecretRef: {name: stackit-ai}
+    - name: gpt-oss-20b                  # small and fast: OpenCode's titles and summaries
+      endpoint: https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1
+      upstreamModel: openai/gpt-oss-20b
+      apiKeySecretRef: {name: stackit-ai}
+    # Embeddings for the knowledge base and the semantic cache
+    - name: qwen3-embedding
+      endpoint: https://api.openai-compat.model-serving.eu01.onstackit.cloud/v1
+      upstreamModel: Qwen/Qwen3-VL-Embedding-8B
+      apiKeySecretRef: {name: stackit-ai}
+---
+apiVersion: ai.cndev.nl/v1alpha1
+kind: GenAIStack
+metadata:
+  name: dev-assistant
+  namespace: demo
+spec:
+  deletionProtection: false    # a demo
+  retrieval:
+    cpu: 500m
+    memory: 2Gi
+    instances: 2               # a primary and a standby
+    storageSize: 10Gi
+    extensions: [vector]
+  cache:
+    mode: semantic
+    memory: 512Mi
+  gateway:
+    ref: llm                   # the shared gateway; its client dev-assistant
+---
+apiVersion: ai.cndev.nl/v1alpha1
+kind: MCPServer
+metadata:
+  name: dev-kb
+  namespace: demo
+spec:
+  database:
+    stack: dev-assistant
+  embeddings:
+    model: qwen3-embedding
+    dimensions: 1024           # Qwen3-VL-Embedding-8B is 4096; 1024 keeps it under HNSW's 2000
+  retrieval:
+    ingest: true               # add_document and delete_document: the agent fills it
+    textSearchConfig: english
+  memory:
+    scope: client
+    retentionDays: 180
+  replicas: 1
+  clients:
+    - name: opencode
+      owner: developer@example.com
