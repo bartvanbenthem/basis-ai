@@ -14,6 +14,7 @@ nav:
       - Model servers: ai/model-servers.md
       - MCP servers: ai/mcp-servers.md
       - Agents and MCP: ai/agents.md
+      - Coding agents: ai/coding-agents.md
   - Building blocks:
       - Context / RAG (PostgreSQL):
           - Create a cluster: clusters/create.md

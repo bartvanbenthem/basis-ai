@@ -9,6 +9,9 @@ the platform itself:
 - **The Kubernetes API.** Every BASIS object is a Kubernetes resource with a schema, admission
   rules that say why something is refused, and server-side dry runs.
 
+For a coding agent such as OpenCode on a developer's workstation, running on a model in your
+Project, see [Coding agents](coding-agents.md).
+
 Either way the platform's guardrails hold: schemas, admission policies, Project quotas and access,
 deletion protection.
 

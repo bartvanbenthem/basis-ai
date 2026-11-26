@@ -58,6 +58,7 @@ platform runs it. Built on [Crossplane](https://www.crossplane.io/) and
 | Give apps and agents access to models | [Model gateways](ai/model-gateways.md) |
 | Run an open model on our own GPUs | [Model servers](ai/model-servers.md) |
 | Let an agent build on the platform | [Agents and MCP](ai/agents.md) |
+| Run a coding agent (OpenCode) on our own model | [Coding agents](ai/coding-agents.md) |
 | Give agents our documents and a memory | [MCP servers](ai/mcp-servers.md) |
 | See the full stack and what's coming | [Platform scope](scope.md) |
 | A database on its own | [Create a cluster](clusters/create.md), [Configure a cluster](clusters/configure.md), [Vector & RAG](clusters/vector-rag.md) |

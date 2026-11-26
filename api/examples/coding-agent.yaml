@@ -1,0 +1,58 @@
+# A coding agent on a developer's workstation (OpenCode, or any client that
+# speaks the OpenAI API) on a model the Project serves itself: the source
+# code in the prompts never leaves the location. Guide:
+# portal/catalog/docs/ai/coding-agents.md.
+#
+# - ModelServer qwen3-coder: an open coding model with tool calling on, which
+#   an agent needs to read files, edit them and run commands.
+# - ModelGateway code: exposed over HTTPS for the workstations, a key per
+#   developer (Secret demo/code-keys, the client's name is the key).
+#
+# Needs KServe and a GPU in the location, Envoy Gateway + Agent Router, and
+# a DNS record for the hostname pointing at status.sites[].address.
+apiVersion: ai.cndev.nl/v1alpha1
+kind: ModelServer
+metadata:
+  name: qwen3-coder
+  namespace: demo
+spec:
+  model:
+    uri: hf://Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8   # not gated: no token needed
+  replicas: 1
+  resources:
+    cpu: "8"
+    memory: 64Gi
+    gpus: 1                    # one 80 GB GPU (H100, A100); more shard it
+  args:
+    - --max-model-len=65536    # an agent's conversation grows fast; the client's limit.context matches
+    - --enable-auto-tool-choice
+    - --tool-call-parser=qwen3_coder
+  scheduling:
+    tolerations:
+      - {key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}
+---
+apiVersion: ai.cndev.nl/v1alpha1
+kind: ModelGateway
+metadata:
+  name: code
+  namespace: demo
+spec:
+  expose:
+    enabled: true
+    hostname: code.example.com                      # the DNS record is yours
+    loadBalancerSourceRanges: [203.0.113.0/24]      # the office / VPN range
+  clients:                     # a key per developer; removing one revokes it
+    - name: alice
+      owner: alice@example.com
+      tokensPerMinute: 200000
+      monthlyTokens: 200000000
+      expiresAt: "2027-06-30"
+    - name: bob
+      owner: bob@example.com
+      tokensPerMinute: 200000
+      monthlyTokens: 200000000
+  models:
+    - name: qwen3-coder        # the served name, so the gateway uses prefix-cache-aware routing
+      server: qwen3-coder
+  # No perTryTimeout: an agent's streamed answers and long prefills take
+  # minutes; a short one cuts them off.

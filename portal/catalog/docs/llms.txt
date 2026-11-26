@@ -74,4 +74,5 @@
 - [Model servers](ai/model-servers.md): self-hosted models, prefix-cache-aware routing, GPUs
 - [MCP servers](ai/mcp-servers.md): a knowledge base and agent memory as MCP tools, keys, search modes
 - [Agents and MCP](ai/agents.md): the MCP tools and the API for agents
+- [Coding agents](ai/coding-agents.md): OpenCode on a workstation against a self-hosted model, through an exposed gateway with a key per developer
 - [API reference](api.md): every field, its default and rules (OpenAPI, generated from the XRDs)

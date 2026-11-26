@@ -47,6 +47,11 @@ spec:
           name: openai
 ```
 
+A coding agent such as [OpenCode](https://opencode.ai) on a developer's workstation can run on a
+model you serve yourself, through an exposed `ModelGateway` with a key per developer: see
+[Coding agents](portal/catalog/docs/ai/coding-agents.md) and
+[`api/examples/coding-agent.yaml`](api/examples/coding-agent.yaml).
+
 See [`api/examples/`](api/examples/) for every API, and the platform docs in
 [`portal/catalog/docs/`](portal/catalog/docs/index.md) (also in the portal under **Docs**).
 
