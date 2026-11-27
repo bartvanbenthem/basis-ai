@@ -7,9 +7,11 @@ SKE. The models are STACKIT's, in eu01.
 OpenCode ──HTTPS, key per developer──▶ ModelGateway llm ──▶ STACKIT AI Model Serving (eu01)
    │                                    (Agent Router)        Qwen3-VL 235B, gpt-oss 120B/20B,
    │                                                          Qwen3.8 27B, Qwen3-VL-Embedding 8B
-   └──MCP, key per agent──▶ MCPServer dev-kb ──▶ GenAIStack dev-assistant
-                            (knowledge base,      PostgreSQL + pgvector (RAG, memory)
-                             agent memory)        Valkey semantic cache
+   ├──MCP, key per agent──▶ MCPServer dev-kb ──▶ GenAIStack dev-assistant
+   │                        (knowledge base,      PostgreSQL + pgvector (RAG, memory)
+   │                         agent memory)        Valkey semantic cache
+   └──MCP, read-only key──▶ MCPServer company-kb ─▶ GenAIStack company-docs
+                            (company knowledge)    PostgreSQL + pgvector
 ```
 
 What to show:
@@ -23,6 +25,9 @@ What to show:
   models in the EU.
 - **RAG and memory for the agent.** The agent fills and searches the knowledge base (hybrid search:
   pgvector plus full text) and keeps memories across sessions, all in the project's PostgreSQL.
+- **Company knowledge no model has.** `company-kb` serves the runbooks, postmortems and tickets of
+  a fictional company (EnterpriseRAG-Bench), and OpenCode can only read them. The model alone can't
+  answer the questions, but OpenCode with `company-kb` can. See [RAG over company knowledge](../rag/README.md).
 - **Visible.** Tokens per client, latency and errors are on the gateway's dashboard in Grafana
   (`http://grafana-demo.paas.cndev.nl`), and every call is in the gateway's access log.
 
@@ -62,7 +67,9 @@ kubectl -n demo port-forward svc/dev-kb 8765:80 &   # the MCP server is internal
 cd <a repository> && opencode
 ```
 
-`/models` lists the BASIS models. `/mcp` shows `basis-kb` connected.
+`/models` lists the BASIS models. `/mcp` shows `basis-kb` connected, and `company-kb` once it is
+set up and port-forwarded to 8766 ([RAG over company knowledge](../rag/README.md)). Without it,
+OpenCode can't reach `company-kb`. Set `enabled` to `false` in `opencode.json` to leave it out.
 
 Prompts to try:
 

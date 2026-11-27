@@ -1,0 +1,59 @@
+# The RAG part of the STACKIT AI demo (stackit-ai.yaml): company knowledge
+# that only the platform holds, served to OpenCode as MCP tools.
+#
+#   GenAIStack company-docs   a PostgreSQL + pgvector of its own for the
+#                             company's documents, apart from dev-assistant
+#                             (the agent's own notes and memory), no cache
+#   MCPServer company-kb      hybrid search over it; the loader writes it,
+#                             OpenCode may only search and fetch
+#
+# The documents are "Redwood Inference"'s, a company that doesn't exist: the
+# engineering part of EnterpriseRAG-Bench (Hugging Face, MIT): runbooks,
+# postmortems, PRs, tickets. No model has seen them, so what OpenCode knows
+# about them comes from here. Filling it: deps/demo/rag/README.md.
+#
+# Needs client company-docs in ModelGateway llm (stackit-ai.yaml), for the
+# embeddings.
+apiVersion: ai.cndev.nl/v1alpha1
+kind: GenAIStack
+metadata:
+  name: company-docs
+  namespace: demo
+spec:
+  deletionProtection: false    # a demo: prepare.sh and kb.py load rebuild it
+  retrieval:
+    cpu: 500m
+    memory: 2Gi
+    instances: 2               # a primary and a standby
+    storageSize: 10Gi
+    extensions: [vector]
+  cache:
+    enabled: false             # nothing to cache: the agent calls the gateway itself
+  gateway:
+    ref: llm                   # the shared gateway; its client company-docs
+---
+apiVersion: ai.cndev.nl/v1alpha1
+kind: MCPServer
+metadata:
+  name: company-kb
+  namespace: demo
+spec:
+  database:
+    stack: company-docs
+  embeddings:
+    model: qwen3-embedding
+    dimensions: 1024           # as dev-kb: under HNSW's 2000
+  retrieval:
+    ingest: true               # add_document and delete_document, for the loader only
+    textSearchConfig: english
+    topK: 8
+  memory:
+    enabled: false             # the agent's memory is dev-kb's
+  replicas: 1
+  clients:
+    - name: loader             # deps/demo/rag/kb.py load
+      owner: platform-team
+      tools: [add_document, delete_document, search, fetch]
+    - name: opencode           # read-only: the company's knowledge isn't the agent's to change
+      owner: developer@example.com
+      tools: [search, fetch]

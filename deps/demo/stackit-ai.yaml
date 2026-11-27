@@ -44,6 +44,7 @@ spec:
       monthlyTokens: 200000000
       expiresAt: "2027-06-30"
     - name: dev-assistant      # the GenAIStack (and the MCP server's embeddings through it)
+    - name: company-docs       # the company knowledge base's embeddings (company-kb.yaml)
   # No retry.perTryTimeout: an agent's streamed answers take minutes.
   models:
     # Chat models with tool calling, what an agent needs
