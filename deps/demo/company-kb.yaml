@@ -20,7 +20,7 @@ metadata:
   name: company-docs
   namespace: demo
 spec:
-  deletionProtection: false    # a demo: prepare.sh and kb.py load rebuild it
+  deletionProtection: false    # a demo: kb prepare and kb load rebuild it
   retrieval:
     cpu: 500m
     memory: 2Gi
@@ -51,7 +51,7 @@ spec:
     enabled: false             # the agent's memory is dev-kb's
   replicas: 1
   clients:
-    - name: loader             # deps/demo/rag/kb.py load
+    - name: loader             # deps/demo/rag: kb load
       owner: platform-team
       tools: [add_document, delete_document, search, fetch]
     - name: opencode           # read-only: the company's knowledge isn't the agent's to change

@@ -14,7 +14,7 @@ package main
 // right ones.
 //
 // The documents file is 1.4 GB, so it is read over HTTP range requests: the
-// small columns of every row to choose, then only the chosen rows' text.
+// small columns of every row to choose, then the text columns once.
 
 import (
 	"bytes"
@@ -128,30 +128,35 @@ func cmdPrepare(ctx context.Context, distractors, unanswerable, seed int) error 
 	for _, id := range others[:min(distractors, len(others))] {
 		pick[id] = true
 	}
-	var rows []int64 // every row of a picked doc_id: some doc_ids have several documents
-	for i, k := range keys {
-		if pick[k.DocID] {
-			rows = append(rows, int64(i))
-		}
-	}
-	fmt.Printf("  %d rows chosen, %.0f MB read; reading their text ...\n", len(rows), float64(f.fetched.Load())/1e6)
+	fmt.Printf("  %d documents chosen, %.0f MB read; reading their text ...\n", len(pick), float64(f.fetched.Load())/1e6)
 
-	// Pass 2: those rows' text. SeekToRow skips the pages in between.
+	// Pass 2: the text, in one sequential read of the columns (the chosen rows
+	// are spread over nearly every page, so seeking would read more), keeping
+	// every row of a chosen doc_id: some doc_ids have several documents.
+	var docs []docRow
 	r := parquet.NewGenericReader[docRow](pf)
 	defer r.Close()
-	docs := make([]docRow, 0, len(rows))
-	buf := make([]docRow, 1)
-	for _, i := range rows {
+	buf := make([]docRow, 1024)
+	for read, next := 0, int64(100_000); ; {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := r.SeekToRow(i); err != nil {
-			return fmt.Errorf("documents: row %d: %w", i, err)
+		n, err := r.Read(buf)
+		for _, d := range buf[:n] {
+			if pick[d.DocID] {
+				docs = append(docs, d)
+			}
 		}
-		if n, err := r.Read(buf); n != 1 {
-			return fmt.Errorf("documents: row %d: %w", i, err)
+		if read += n; int64(read) >= next {
+			fmt.Printf("  %d/%d rows, %.0f MB read\n", read, pf.NumRows(), float64(f.fetched.Load())/1e6)
+			next += 100_000
 		}
-		docs = append(docs, buf[0])
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("documents: %w", err)
+		}
 	}
 	slices.SortStableFunc(docs, func(a, b docRow) int { return cmp.Compare(a.DocID, b.DocID) })
 

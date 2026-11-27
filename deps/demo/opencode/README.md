@@ -3,15 +3,41 @@
 OpenCode runs on your workstation as the agentic harness. BASIS is the platform under it, on STACKIT
 SKE. The models are STACKIT's, in eu01.
 
-```
-OpenCode ──HTTPS, key per developer──▶ ModelGateway llm ──▶ STACKIT AI Model Serving (eu01)
-   │                                    (Agent Router)        Qwen3-VL 235B, gpt-oss 120B/20B,
-   │                                                          Qwen3.8 27B, Qwen3-VL-Embedding 8B
-   ├──MCP, key per agent──▶ MCPServer dev-kb ──▶ GenAIStack dev-assistant
-   │                        (knowledge base,      PostgreSQL + pgvector (RAG, memory)
-   │                         agent memory)        Valkey semantic cache
-   └──MCP, read-only key──▶ MCPServer company-kb ─▶ GenAIStack company-docs
-                            (company knowledge)    PostgreSQL + pgvector
+```mermaid
+flowchart LR
+  subgraph ws["Developer workstation"]
+    oc["OpenCode"]
+  end
+
+  subgraph basis["BASIS on STACKIT SKE: Project demo (confidential)"]
+    gw["ModelGateway llm<br/>Agent Router, a key per client"]
+    devkb["MCPServer dev-kb<br/>knowledge base + agent memory"]
+    ckb["MCPServer company-kb<br/>company knowledge, read-only"]
+    subgraph da["GenAIStack dev-assistant"]
+      pg1[("PostgreSQL + pgvector")]
+      vk[("Valkey semantic cache")]
+    end
+    subgraph cd["GenAIStack company-docs"]
+      pg2[("PostgreSQL + pgvector")]
+    end
+    sec[/"Secret stackit-ai<br/>provider token"/]
+  end
+
+  subgraph stackit["STACKIT AI Model Serving (eu01)"]
+    chat["Qwen3-VL 235B · gpt-oss 120B / 20B · Qwen3.8 27B"]
+    emb["Qwen3-VL-Embedding 8B"]
+  end
+
+  oc -- "HTTPS, developer key" --> gw
+  oc -- "MCP, agent key" --> devkb
+  oc -- "MCP, read-only key<br/>search, fetch" --> ckb
+  devkb --> pg1
+  ckb --> pg2
+  devkb -- "embeddings" --> gw
+  ckb -- "embeddings" --> gw
+  sec -.- gw
+  gw -- "chat, fallback to gpt-oss-120b" --> chat
+  gw -- "embeddings" --> emb
 ```
 
 What to show:
